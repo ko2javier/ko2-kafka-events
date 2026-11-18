@@ -85,13 +85,14 @@ management:
     health:
       show-details: always
     prometheus:
-      enabled: true
+      access: unrestricted
+  prometheus:
+    metrics:
+      export:
+        enabled: true
   metrics:
     tags:
       application: ${spring.application.name}
-    export:
-      prometheus:
-        enabled: true
 
 # ──────────────────────────────────────────
 # Swagger / OpenAPI

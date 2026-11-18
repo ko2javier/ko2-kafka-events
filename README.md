@@ -1,6 +1,6 @@
 ![CI](https://github.com/ko2javier/ko2-kafka-events/actions/workflows/deploy.yml/badge.svg)
 ![Java](https://img.shields.io/badge/Java-21-blue?logo=openjdk)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.5-brightgreen?logo=springboot)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.16-brightgreen?logo=springboot)
 ![Kafka](https://img.shields.io/badge/Apache%20Kafka-KRaft-black?logo=apachekafka)
 
 # ko2-kafka-events
@@ -150,12 +150,12 @@ Paste the token into the **Authorize** button (without the `Bearer` prefix). The
 | Layer | Technology |
 |-------|-----------|
 | Language | Java 21 |
-| Framework | Spring Boot 3.3.5 |
+| Framework | Spring Boot 3.5.16 |
 | Messaging | Apache Kafka (KRaft, no Zookeeper) |
 | Persistence | Spring Data JPA · MySQL (Aiven) |
 | Security | Spring Security · JJWT 0.12.3 (HS256) |
 | Observability | Spring Actuator · Micrometer · Prometheus (port 6001) |
-| API docs | springdoc-openapi 2.6.0 |
+| API docs | springdoc-openapi 2.8.17 |
 | Tests | JUnit 5 + Testcontainers (real MySQL and real Kafka) — 23 tests |
 | Build | Gradle · Java 21 toolchain |
 | Deploy | GitHub Actions → ghcr.io → Hetzner VPS, pinned by commit SHA |
