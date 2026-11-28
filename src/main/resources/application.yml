@@ -7,13 +7,16 @@ spring:
     name: ko2-kafka-events
 
   # ──────────────────────────────────────────
-  # MySQL — Aiven (weatherdb, misma que API Service)
+  # Postgres — contenedor ko2-postgres del VPS, base propia 'kafka_events'
+  # (desde el 2026-11-28). ANTES: MySQL de Aiven, weatherdb, la misma que
+  # API Service y auth. DB_URL = jdbc:postgresql://postgres:5432/kafka_events
   # ──────────────────────────────────────────
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
-    driver-class-name: com.mysql.cj.jdbc.Driver
+    # ANTES: driver-class-name: com.mysql.cj.jdbc.Driver
+    driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10
       connection-timeout: 30000
@@ -23,9 +26,9 @@ spring:
       ddl-auto: none
     show-sql: false
     open-in-view: false
-    properties:
-      hibernate:
-        dialect: org.hibernate.dialect.MySQLDialect
+    # ANTES: properties.hibernate.dialect: org.hibernate.dialect.MySQLDialect
+    # Sin dialecto: Hibernate 6 lo deduce de la conexion. Las tablas las crea
+    # db/schema-postgres.sql (ddl-auto: none), no Hibernate.
 
   # ──────────────────────────────────────────
   # Kafka — instancia Hetzner (KRaft)

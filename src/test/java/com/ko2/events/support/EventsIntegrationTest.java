@@ -4,7 +4,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.KafkaContainer;
-import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
@@ -23,7 +23,7 @@ import org.testcontainers.utility.DockerImageName;
  * que sin broker lo unico que se podria probar son los endpoints REST, y se
  * quedaria fuera justo lo que hace este servicio.
  *
- * <p><b>Por que un MySQL de verdad y no un H2:</b> las dos entidades se
+ * <p><b>Por que un Postgres de verdad y no un H2:</b> las dos entidades se
  * consultan con Pageable y orden descendente, y el contrato de los endpoints es
  * esa pagina. Con un motor distinto al de produccion se estaria comprobando
  * otro SQL.
@@ -35,13 +35,17 @@ import org.testcontainers.utility.DockerImageName;
  * configuracion de serializadores, grupos y ack de este servicio, no el
  * broker.
  *
- * <p><b>ddl-auto en los tests es create-drop</b>, mientras en produccion es
- * none y el esquema se crea a mano. Hibernate crea audit_events y alert_events
- * a partir de las entidades. Ojo: {@code src/main/resources/db/migration.sql}
- * NO coincide con las entidades (llama client_ip y metadata a lo que la
- * entidad llama ip_address y detail), asi que no sirve como script de
- * arranque; la tabla real de Aiven si coincide con la entidad — se comprobo
- * el 2026-10-18 viendo que el consumer graba sin error en produccion.
+ * <p><b>La base arranca con db/schema-postgres.sql y ddl-auto=none, igual que
+ * produccion</b> (desde el 2026-11-28; Postgres 18.7, la version del VPS).
+ *
+ * <p>ANTES: "ddl-auto en los tests es create-drop, mientras en produccion es
+ * none y el esquema se crea a mano. [...] la tabla real de Aiven si coincide
+ * con la entidad — se comprobo el 2026-10-18 viendo que el consumer graba sin
+ * error en produccion". Era verdad para audit_events y FALSO para
+ * alert_events: la de Aiven tenia un event_type NOT NULL que la entidad no
+ * conoce, y cada alerta habria fallado al guardarse. Con create-drop los
+ * tests probaban la tabla que Hibernate deducia, no la de produccion, y no
+ * podian verlo. Ver db/schema-postgres.sql y AlertPersistenceIT.
  *
  * <p><b>Los contenedores arrancan en un bloque static y no con
  * {@code @Container}</b>: con la anotacion los arranca la extension de
@@ -61,26 +65,28 @@ public abstract class EventsIntegrationTest {
      */
     protected static final String SECRETO = "secreto-de-test-con-mas-de-32-bytes!!";
 
-    private static final MySQLContainer<?> MYSQL =
-            new MySQLContainer<>(DockerImageName.parse("mysql:8.0"));
+    private static final PostgreSQLContainer<?> POSTGRES =
+            new PostgreSQLContainer<>(DockerImageName.parse("postgres:18.7-alpine"))
+                    .withInitScript("db/schema-postgres.sql");
 
     private static final KafkaContainer KAFKA =
             new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.6.1"));
 
     static {
-        MYSQL.start();
+        POSTGRES.start();
         KAFKA.start();
     }
 
     @DynamicPropertySource
     static void propiedades(DynamicPropertyRegistry registro) {
-        registro.add("DB_URL", MYSQL::getJdbcUrl);
-        registro.add("DB_USERNAME", MYSQL::getUsername);
-        registro.add("DB_PASSWORD", MYSQL::getPassword);
+        registro.add("DB_URL", POSTGRES::getJdbcUrl);
+        registro.add("DB_USERNAME", POSTGRES::getUsername);
+        registro.add("DB_PASSWORD", POSTGRES::getPassword);
         registro.add("KAFKA_BOOTSTRAP_SERVERS", KAFKA::getBootstrapServers);
         registro.add("JWT_SECRET", () -> SECRETO);
-        // Produccion va con none y el esquema a mano; ver el comentario de la clase.
-        registro.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
+        // ANTES: registro.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
+        // Ahora vale el none de application.yml, como en produccion: las tablas
+        // son las de db/schema-postgres.sql. Ver el comentario de la clase.
         // application.yml fija el actuator en el 6001. En los tests eso serian
         // dos baterias peleandose por un puerto fijo: 0 -> puerto libre, que se
         // inyecta con @LocalManagementPort.

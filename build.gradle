@@ -23,9 +23,11 @@ dependencies {
     // Kafka
     implementation 'org.springframework.kafka:spring-kafka'
 
-    // JPA + MySQL
+    // JPA + Postgres (desde el 2026-11-28; la version del driver la fija el BOM).
+    // ANTES, con la base en el MySQL de Aiven:
+    //     runtimeOnly 'com.mysql:mysql-connector-j'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-    runtimeOnly 'com.mysql:mysql-connector-j'
+    runtimeOnly 'org.postgresql:postgresql'
 
     // Security
     implementation 'org.springframework.boot:spring-boot-starter-security'
@@ -62,7 +64,8 @@ dependencies {
     // broker lo unico que se podria probar son los endpoints REST.
     testImplementation 'org.testcontainers:testcontainers'
     testImplementation 'org.testcontainers:junit-jupiter'
-    testImplementation 'org.testcontainers:mysql'
+    // ANTES (hasta el 2026-11-28): testImplementation 'org.testcontainers:mysql'
+    testImplementation 'org.testcontainers:postgresql'
     testImplementation 'org.testcontainers:kafka'
 
     // Cliente HTTP de los tests. Sin esto, TestRestTemplate usa

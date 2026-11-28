@@ -5,7 +5,7 @@
 
 # ko2-kafka-events
 
-Event-driven audit and rate-limit alerting microservice for the [KO2 Currency & Weather Hub](https://github.com/ko2javier/currency-data-hub) ecosystem — consumes Kafka events published by three upstream services and persists them to MySQL in real time.
+Event-driven audit and rate-limit alerting microservice for the [KO2 Currency & Weather Hub](https://github.com/ko2javier/currency-data-hub) ecosystem — consumes Kafka events published by three upstream services and persists them to PostgreSQL in real time.
 
 ---
 
@@ -35,7 +35,7 @@ flowchart LR
         AL[AlertConsumer\nalert-group]
     end
 
-    subgraph MySQL["MySQL · Aiven"]
+    subgraph DB["PostgreSQL 18 · self-hosted"]
         DB1[(audit_events)]
         DB2[(alert_events)]
     end
@@ -152,11 +152,11 @@ Paste the token into the **Authorize** button (without the `Bearer` prefix). The
 | Language | Java 21 |
 | Framework | Spring Boot 3.5.16 |
 | Messaging | Apache Kafka (KRaft, no Zookeeper) |
-| Persistence | Spring Data JPA · MySQL (Aiven) |
+| Persistence | Spring Data JPA · PostgreSQL 18 (self-hosted on the VPS, its own database and role; MySQL on Aiven until November 2026) |
 | Security | Spring Security · JJWT 0.12.3 (HS256) |
 | Observability | Spring Actuator · Micrometer · Prometheus (port 6001) |
 | API docs | springdoc-openapi 2.8.17 |
-| Tests | JUnit 5 + Testcontainers (real MySQL and real Kafka) — 23 tests |
+| Tests | JUnit 5 + Testcontainers (real PostgreSQL and real Kafka) — 25 tests |
 | Build | Gradle · Java 21 toolchain |
 | Deploy | GitHub Actions → ghcr.io → Hetzner VPS, pinned by commit SHA |
 
@@ -168,7 +168,9 @@ Paste the token into the **Authorize** button (without the `Bearer` prefix). The
 ./gradlew test            # 23 tests, ~3 min
 ```
 
-Eighteen of them need Docker: a **real MySQL and a real Kafka broker** run in containers (Testcontainers). Kafka is not mocked here because consuming is what this service *is* — the five consumer tests publish through the application's own `KafkaTemplate` and walk the whole production path: `JsonSerializer` without type headers → a real topic → `ErrorHandlingDeserializer` + `JsonDeserializer` with a default value type → the listener → JPA → MySQL. Drop any link of that chain and they fail.
+Twenty of them need Docker: a **real PostgreSQL and a real Kafka broker** run in containers (Testcontainers). Kafka is not mocked here because consuming is what this service *is* — the five consumer tests publish through the application's own `KafkaTemplate` and walk the whole production path: `JsonSerializer` without type headers → a real topic → `ErrorHandlingDeserializer` + `JsonDeserializer` with a default value type → the listener → JPA → PostgreSQL. Drop any link of that chain and they fail.
+
+The database starts from `src/main/resources/db/schema-postgres.sql` with `ddl-auto=none` — the same file and the same setting as production. Until the move to PostgreSQL the tests ran on `create-drop`, against the tables Hibernate derived from the entities, and production's table was a different one: Aiven's `alert_events` carried a `NOT NULL` column the entity never set, so every alert would have failed to save. No one had crossed the threshold yet, so it never showed. `AlertPersistenceIT` now saves an alert against the real schema, and was shown to fail against a copy of the old one.
 
 The five `AlertConsumer` tests use doubles on purpose: the sliding window lives in a `ConcurrentHashMap` inside the consumer, so a broker would add twenty seconds and a chance of flakiness without testing anything more.
 
@@ -181,7 +183,7 @@ CI runs them on every push to `main` **before** anything is built or deployed.
 ## Deployment
 
 ```
-push to main ──▶ tests          23 tests, real MySQL + Kafka via Testcontainers
+push to main ──▶ tests          25 tests, real PostgreSQL + Kafka via Testcontainers
                    └──▶ build   image to ghcr.io, tagged `latest` and the commit SHA
                           └──▶ deploy   SSH: pull that SHA, restart, wait for 200 on :6001
 ```
@@ -194,6 +196,6 @@ Each stage gates the next. **The image is built in Actions, not on the VPS**, wh
 |------|-------------|
 | [api-gateway-currency-data-hub](https://github.com/ko2javier/api-gateway-currency-data-hub) | Spring Cloud Gateway — JWT auth, Redis blacklist, Swagger aggregation |
 | [auth-currency-data-hub](https://github.com/ko2javier/auth-currency-data-hub) | Auth microservice — login, JWT, BCrypt, logout |
-| [currency-data-hub](https://github.com/ko2javier/currency-data-hub) | API microservice — weather + currency, multi-level cache (Redis → MySQL → external API) |
+| [currency-data-hub](https://github.com/ko2javier/currency-data-hub) | API microservice — weather + currency, multi-level cache (Redis → PostgreSQL → external API) |
 | [ko2-kafka-events](https://github.com/ko2javier/ko2-kafka-events) | **This repo** — event-driven audit and alerting |
 | [ko2-platform-frontend](https://github.com/ko2javier/ko2-platform-frontend) | Angular 19 SPA — live dashboard with JWT login |
