@@ -18,9 +18,14 @@ name: Tests, push and deploy
 # baja, por SHA. Mismo patron que auth-currency-data-hub, currency-data-hub,
 # api-gateway-currency-data-hub y pharma_back_py.
 #
-# No hay ninguna credencial nueva que crear: GITHUB_TOKEN lo genera Actions
-# para esta ejecucion y caduca al terminar el job. El VPS ya tiene su
-# `docker login ghcr.io` hecho.
+# Como se baja la imagen el servidor (cambio del 12/12/2026): el paquete es
+# PRIVADO. ANTES el VPS tenia un `docker login ghcr.io` hecho una vez y
+# guardado en ~/.docker/config.json, compartido por todos los repos. El
+# 07/12/2026 el `docker logout` del workflow de payroll-insights borro esa
+# credencial y el pull de pharma_back_py fallo con "unauthorized". AHORA cada
+# despliegue se loguea con SU propio GITHUB_TOKEN (caduca al acabar el job) en
+# un DOCKER_CONFIG temporal que se borra al terminar: no queda nada en el
+# servidor y ningun repo puede romper a otro.
 
 on:
   push:
@@ -128,6 +133,12 @@ jobs:
     needs: build-and-push
     runs-on: ubuntu-latest
 
+    # Solo leer: GITHUB_TOKEN necesita packages: read para bajar la imagen
+    # privada desde el servidor.
+    permissions:
+      contents: read
+      packages: read
+
     # Dos push seguidos no recrean el servicio a la vez: el segundo espera. El
     # grupo es el mismo que usan los otros tres servicios del Hub: comparten
     # docker-compose.yml, y dos `compose up` simultaneos en el mismo proyecto
@@ -139,7 +150,13 @@ jobs:
     steps:
       - name: Desplegar en el VPS
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          # Pasa las dos variables de arriba al script remoto (no se pegan en
+          # el texto del script).
+          envs: GHCR_USER,GHCR_TOKEN
           host: ${{ secrets.HETZNER_HOST }}
           username: root
           key: ${{ secrets.HETZNER_SSH_KEY }}
@@ -163,6 +180,13 @@ jobs:
             # SHA anterior:
             #     KAFKA_EVENTS_TAG=<sha> docker compose up -d --no-deps ko2-kafka-events
             export KAFKA_EVENTS_TAG=${{ github.sha }}
+            # Login propio de este despliegue, en un directorio de config
+            # temporal (ver cabecera). El plugin de compose sigue
+            # encontrandose: vive en /usr/libexec/docker/cli-plugins.
+            export DOCKER_CONFIG="$(mktemp -d)"
+            trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+
             docker compose pull ko2-kafka-events
             # --no-deps para no tocar el broker ni los demas servicios, que no
             # son de este repo. OJO: sin --no-deps, compose recrearia tambien
